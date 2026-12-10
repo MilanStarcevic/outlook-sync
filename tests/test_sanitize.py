@@ -1,0 +1,57 @@
+from dataclasses import fields, replace
+
+from helpers import SUBJ, at, blocker, ev
+from outlook_sync.model import Response, ShowAs, Slot
+from outlook_sync.sanitize import classify, merge
+
+
+def test_busy_and_oof_become_slots_free_and_declined_do_not():
+    c = classify(
+        [
+            ev(1, 2),
+            ev(3, 4, show_as=ShowAs.OOF),
+            ev(5, 6, show_as=ShowAs.FREE),
+            ev(7, 8, response=Response.DECLINE),
+            ev(9, 10, is_cancelled=True),
+            ev(11, 12, show_as=ShowAs.TENTATIVE),
+        ],
+        SUBJ, merge_adjacent=False,
+    )
+    assert c.slots == [Slot(at(1), at(2)), Slot(at(3), at(4))]
+
+
+def test_tentative_and_all_day_are_configurable():
+    events = [ev(1, 2, show_as=ShowAs.TENTATIVE), ev(0, 24, day=1, is_all_day=True)]
+    assert classify(events, SUBJ).slots == []
+    c = classify(events, SUBJ, include_tentative=True, include_all_day=True)
+    assert len(c.slots) == 2
+
+
+def test_own_blockers_recognised_incoming_ignored():
+    incoming = ev(1, 2, subject=SUBJ, is_organizer=False, show_as=ShowAs.TENTATIVE)
+    own = blocker(3, 4)
+    c = classify([incoming, own], SUBJ)
+    assert c.slots == []  # neither is mirrored
+    assert [b.slot for b in c.own_blockers] == [Slot(at(3), at(4))]
+    assert c.ignored_incoming_blockers == 1
+
+
+def test_subject_match_is_case_and_space_insensitive():
+    c = classify([replace(blocker(1, 2), subject="  busy (OTHER calendar) ")], SUBJ)
+    assert len(c.own_blockers) == 1
+
+
+def test_merge_overlapping_and_adjacent():
+    s = merge([Slot(at(1), at(2)), Slot(at(2), at(3)), Slot(at(2.5), at(2.75)), Slot(at(5), at(6))])
+    assert s == [Slot(at(1), at(3)), Slot(at(5), at(6))]
+
+
+def test_no_merge_dedupes_identical():
+    c = classify([ev(1, 2), ev(1, 2), ev(1.5, 3)], SUBJ, merge_adjacent=False)
+    assert c.slots == [Slot(at(1), at(2)), Slot(at(1.5), at(3))]
+
+
+def test_output_types_carry_no_sensitive_fields():
+    assert {f.name for f in fields(Slot)} == {"start", "end"}
+    c = classify([ev(1, 2, subject="M&A Project Falcon - board only")], SUBJ)
+    assert "Falcon" not in repr(c) and "Falcon" not in str(c.slots)

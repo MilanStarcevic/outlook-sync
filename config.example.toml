@@ -1,0 +1,37 @@
+# Copy to ~/.outlook-sync/config.toml (or pass --config PATH) and adjust.
+# One config per calendar/machine. Each machine pushes ITS busy times to the
+# addresses in `to` as "Busy (other calendar)" invites.
+
+# Which backend talks to Outlook. v1 ships "owa_json"; "fake" is for demos/tests.
+# Extensions can be referenced as "package.module:ClassName".
+backend = "owa_json"
+
+# Subject of every blocker invite. Also used to recognise blockers on the next
+# run (own = I'm organizer; incoming from other calendars = ignored).
+blocker_subject = "Busy (other calendar)"
+
+# Who receives the blockers: your addresses in the OTHER calendars.
+to = ["me@other-calendar.com"]
+
+# How many days ahead to mirror (from now).
+window_days = 7
+
+# How often the scheduled job runs (used by `outlook-sync install-schedule`).
+interval_minutes = 15
+
+# Mirror meetings you marked as Tentative too?
+include_tentative = false
+
+# Mirror all-day events (e.g. out-of-office days)?
+include_all_day = false
+
+# Merge overlapping/back-to-back meetings into one blocker (reveals less).
+merge_adjacent = false
+
+# Browser used for sign-in: "msedge" or "chrome" (installed browser, helps
+# with device-compliance / conditional-access policies).
+browser_channel = "chrome"
+
+# Optional overrides:
+# owa_base_url = "https://outlook.office.com"
+# profile_dir = "~/.outlook-sync/profile"
