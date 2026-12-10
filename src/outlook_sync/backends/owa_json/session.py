@@ -24,6 +24,11 @@ _SKIP_HEADERS = {
 }
 
 
+def _origin(url: str | None) -> str:
+    parts = (url or "").split("/", 3)
+    return "/".join(parts[:3]) if len(parts) >= 3 else (url or "")
+
+
 def _is_service_request(url: str) -> bool:
     return "/owa/service.svc" in url or "/owa/0/service.svc" in url
 
@@ -37,6 +42,10 @@ class OwaSession:
         self.context = None
         self.page = None
         self.auth_headers: dict[str, str] = {}
+        # Origin + path of the JSON service as OWA itself calls it. OWA may redirect
+        # away from owa_base_url (e.g. outlook.office.com -> outlook.cloud.microsoft);
+        # an in-page fetch to the old host is then cross-origin and fails CORS.
+        self.service_url: str | None = None
 
     # -- lifecycle --------------------------------------------------------
     def open(self) -> "OwaSession":
@@ -85,8 +94,11 @@ class OwaSession:
             return
         self.auth_headers = {
             k: v for k, v in headers.items()
-            if k.lower() not in _SKIP_HEADERS and not k.startswith(":")  # drop HTTP/2 pseudo-headers
+            if k.lower() not in _SKIP_HEADERS
+            and not k.startswith(":")  # HTTP/2 pseudo-headers
+            and not k.lower().startswith(("sec-", "proxy-"))  # forbidden in fetch()
         }
+        self.service_url = request.url.split("?", 1)[0]
 
     def _on_login_page(self) -> bool:
         return any(h in (self.page.url or "") for h in _LOGIN_HOSTS)
@@ -118,7 +130,7 @@ class OwaSession:
     def call(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
         if not self.auth_headers:
             self.ensure_signed_in()
-        url = f"{self.base}/owa/service.svc?action={action}&app=Calendar"
+        url = f"{self.service_url or self.base + '/owa/service.svc'}?action={action}&app=Calendar"
         headers = {
             **self.auth_headers,
             "action": action,
@@ -133,6 +145,7 @@ class OwaSession:
             # First line only: Playwright's full message includes a call log with the bearer token.
             reason = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
             log.debug("OWA %s request headers: %s", action, sorted(headers))
+            log.debug("OWA %s target %s from page %s", action, url, _origin(self.page.url))
             raise BackendError(f"OWA {action} request failed: {reason}") from None
         status = resp["status"]
         if status in (401, 403, 440):
