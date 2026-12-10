@@ -83,7 +83,10 @@ class OwaSession:
         headers = request.headers
         if not any(k.lower() == "authorization" for k in headers):
             return
-        self.auth_headers = {k: v for k, v in headers.items() if k.lower() not in _SKIP_HEADERS}
+        self.auth_headers = {
+            k: v for k, v in headers.items()
+            if k.lower() not in _SKIP_HEADERS and not k.startswith(":")  # drop HTTP/2 pseudo-headers
+        }
 
     def _on_login_page(self) -> bool:
         return any(h in (self.page.url or "") for h in _LOGIN_HOSTS)
@@ -121,12 +124,28 @@ class OwaSession:
             "action": action,
             "content-type": "application/json; charset=utf-8",
         }
-        resp = self.context.request.post(url, headers=headers, data=json.dumps(payload), fail_on_status_code=False)
-        if resp.status in (401, 403, 440):
-            raise SessionExpired(f"OWA returned {resp.status} - run `outlook-sync login`")
-        if not resp.ok:
-            raise BackendError(f"OWA {action} failed: HTTP {resp.status}")
+        # Send from inside the signed-in page, not via context.request: the browser's
+        # network stack trusts the OS certificate store (corporate TLS inspection),
+        # Playwright's separate HTTP client does not.
         try:
-            return resp.json()
+            resp = self.page.evaluate(_FETCH_JS, {"url": url, "headers": headers, "body": json.dumps(payload)})
+        except Exception as e:
+            # First line only: Playwright's full message includes a call log with the bearer token.
+            reason = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
+            log.debug("OWA %s request headers: %s", action, sorted(headers))
+            raise BackendError(f"OWA {action} request failed: {reason}") from None
+        status = resp["status"]
+        if status in (401, 403, 440):
+            raise SessionExpired(f"OWA returned {status} - run `outlook-sync login`")
+        if not 200 <= status < 300:
+            raise BackendError(f"OWA {action} failed: HTTP {status}")
+        try:
+            return json.loads(resp["text"])
         except Exception as e:
             raise BackendError(f"OWA {action}: non-JSON response") from e
+
+
+_FETCH_JS = """async ({url, headers, body}) => {
+  const r = await fetch(url, {method: "POST", headers, body, credentials: "include"});
+  return {status: r.status, text: await r.text()};
+}"""
