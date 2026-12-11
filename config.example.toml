@@ -6,9 +6,14 @@
 # Extensions can be referenced as "package.module:ClassName".
 backend = "owa_json"
 
-# Subject of every blocker invite. Also used to recognise blockers on the next
-# run (own = I'm organizer; incoming from other calendars = ignored).
+# Subject of every blocker invite. Can differ per calendar; `blocker_tag` is
+# appended to it automatically.
 blocker_subject = "Busy (other calendar)"
+
+# Tag that marks an item as a blocker. Any item whose subject contains it is
+# recognised as a blocker on the next run (own = I'm organizer; incoming from
+# other calendars = ignored). Use the SAME tag on all your calendars.
+blocker_tag = "[outlook-sync]"
 
 # Who receives the blockers: your addresses in the OTHER calendars.
 to = ["me@other-calendar.com"]

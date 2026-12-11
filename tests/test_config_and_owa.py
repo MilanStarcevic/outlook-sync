@@ -12,9 +12,11 @@ from outlook_sync.schedule import macos, windows
 def test_config_defaults_and_validation():
     cfg = from_dict({"to": "a@b.com"})
     assert cfg.to == ["a@b.com"] and cfg.blocker_subject == "Busy (other calendar)"
-    assert cfg.interval_minutes == 15
+    assert cfg.interval_minutes == 15 and cfg.blocker_tag == "[outlook-sync]"
+    assert from_dict({"to": "a@b.com", "blocker_tag": " #blk "}).blocker_tag == "#blk"
     for bad in ({}, {"to": ["nope"]}, {"to": ["a@b.com"], "interval_minutes": 0},
-                {"to": ["a@b.com"], "merge_adjacent": "yes"}, {"to": ["a@b.com"], "blocker_subject": " "}):
+                {"to": ["a@b.com"], "merge_adjacent": "yes"}, {"to": ["a@b.com"], "blocker_subject": " "},
+                {"to": ["a@b.com"], "blocker_tag": ""}):
         with pytest.raises(ConfigError):
             from_dict(bad)
 

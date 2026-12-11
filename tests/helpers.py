@@ -6,6 +6,8 @@ from outlook_sync.model import Event, Response, ShowAs
 
 NOW = datetime(2026, 12, 14, 8, 0, tzinfo=timezone.utc)
 SUBJ = "Busy (other calendar)"
+TAG = "[outlook-sync]"
+SENT = f"{SUBJ} {TAG}"
 
 
 def at(hour: float, day: int = 0) -> datetime:

@@ -67,7 +67,9 @@ def cmd_cleanup(cfg, args) -> int:
 def cmd_status(cfg, _args) -> int:
     print(f"config:   {cfg.source}")
     print(f"backend:  {cfg.backend}")
-    print(f"subject:  {cfg.blocker_subject}")
+    from outlook_sync.sanitize import blocker_title
+    print(f"subject:  {blocker_title(cfg.blocker_subject, cfg.blocker_tag)}")
+    print(f"tag:      {cfg.blocker_tag}  (must match on all calendars)")
     print(f"to:       {', '.join(cfg.to)}")
     print(f"window:   {cfg.window_days} days, every {cfg.interval_minutes} min")
     backend = load_backend(cfg)  # raises SessionExpired if not signed in

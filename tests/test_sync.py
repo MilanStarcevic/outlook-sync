@@ -1,6 +1,6 @@
 from dataclasses import replace
 
-from helpers import NOW, SUBJ, at, ev
+from helpers import NOW, SENT, SUBJ, TAG, at, ev
 from outlook_sync.backends.fake import FakeBackend
 from outlook_sync.config import from_dict
 from outlook_sync.model import Slot
@@ -14,7 +14,7 @@ def test_end_to_end_lifecycle_and_idempotence():
     be = FakeBackend([meeting])
 
     run_once(be, CFG, now=NOW)
-    assert be.sent == [(Slot(at(1), at(2)), ("me@other.example",), SUBJ)]
+    assert be.sent == [(Slot(at(1), at(2)), ("me@other.example",), SENT)]
 
     # second run: nothing to do (state comes from the calendar itself)
     assert run_once(be, CFG, now=NOW).plan.is_noop
@@ -28,7 +28,7 @@ def test_end_to_end_lifecycle_and_idempotence():
     be.events = [e for e in be.events if e.item_id != "m1"]
     run_once(be, CFG, now=NOW)
     assert len(be.cancelled) == 2
-    assert all(e.subject != SUBJ for e in be.events)
+    assert all(e.subject != SENT for e in be.events)
 
 
 def test_nothing_sensitive_is_sent():
@@ -72,3 +72,16 @@ def test_cleanup_cancels_only_own_blockers_across_chunks():
 def test_past_meetings_ignored():
     be = FakeBackend([ev(-3, -2)])
     assert run_once(be, CFG, now=NOW).plan.is_noop
+
+
+def test_tagged_blocker_from_calendar_with_other_subject_never_echoes():
+    be = FakeBackend([ev(1, 2, subject=f"(Z Company) {TAG}", is_organizer=False)])
+    res = run_once(be, CFG, now=NOW)
+    assert res.plan.is_noop and be.sent == [] and res.ignored_incoming == 1
+
+
+def test_legacy_untagged_own_blocker_is_kept():
+    from helpers import blocker
+    be = FakeBackend([ev(1, 2), blocker(1, 2)])
+    res = run_once(be, CFG, now=NOW)
+    assert res.plan.is_noop and be.sent == []

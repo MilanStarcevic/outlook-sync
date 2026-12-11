@@ -21,11 +21,11 @@ Each blocker is sent with these settings:
 
 In code, `sanitize.py` is the only place a calendar item is turned into shareable data, and it outputs times only. Tests check that nothing else leaks.
 
-**No local state.** Every run works out what has already been sent by looking for blockers in the calendar itself: items you organised with the blocker subject. Nothing else is written to disk except:
+**No local state.** Every run works out what has already been sent by looking for blockers in the calendar itself: items you organised whose subject carries the blocker tag. Nothing else is written to disk except:
 - the browser sign-in profile;
 - a log, which holds times and counts only.
 
-Blockers *received* from your other calendars carry the same subject but a different organizer, so they are never mirrored back.
+Every blocker subject ends with a shared tag (`blocker_tag`, default `[outlook-sync]`), so each calendar can use its own `blocker_subject`. Blockers *received* from your other calendars carry the tag but a different organizer, so they are never mirrored back. Use the same tag on all your calendars.
 
 > Check that your employer's and client's policies allow sending busy blocks to your own addresses. The tool is designed so that this is the only thing leaving the calendar.
 
@@ -149,7 +149,8 @@ uv run --extra dev pytest        # without uv: pip install -e ".[dev]" && python
 To try the tool without Outlook, use `backend = "fake"` with `fake_events_file = "events.json"`.
 
 ## Limitations
-- Blockers are recognised by their subject. If you create a meeting yourself with exactly that subject, the tool treats it as a blocker.
+- Blockers are recognised by the tag in their subject. If you create a meeting yourself whose subject contains the tag, the tool treats it as a blocker. For backward compatibility, items you organised with exactly your `blocker_subject` (sent before tagging) count as blockers too.
+- Every calendar must run a version that tags blockers, with the same `blocker_tag`; otherwise untagged blockers with a different subject are mirrored back.
 - A moved meeting is handled as a cancel plus a new invite. This is by design: there is no update in place.
 - Your tenant may block external invites or automated browsers.
 

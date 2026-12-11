@@ -25,6 +25,7 @@ class Config:
     to: list[str]
     backend: str = "owa_json"
     blocker_subject: str = "Busy (other calendar)"
+    blocker_tag: str = "[outlook-sync]"
     window_days: int = 28
     interval_minutes: int = 15
     include_tentative: bool = False
@@ -60,9 +61,12 @@ def from_dict(data: dict[str, Any], source: Path | None = None) -> Config:
     for key in ("include_tentative", "include_all_day", "merge_adjacent"):
         if key in kwargs and not isinstance(kwargs[key], bool):
             raise ConfigError(f"'{key}' must be true or false")
-    subj = kwargs.get("blocker_subject", Config.blocker_subject)
-    if not isinstance(subj, str) or not subj.strip():
-        raise ConfigError("'blocker_subject' must be a non-empty string")
+    for key in ("blocker_subject", "blocker_tag"):
+        if key in kwargs:
+            v = kwargs[key]
+            if not isinstance(v, str) or not v.strip():
+                raise ConfigError(f"'{key}' must be a non-empty string")
+            kwargs[key] = v.strip()
     if "profile_dir" in kwargs:
         kwargs["profile_dir"] = Path(str(kwargs["profile_dir"])).expanduser()
     if "owa_base_url" in kwargs:

@@ -23,8 +23,19 @@ class Classified:
     ignored_other: int
 
 
-def _is_blocker_subject(event: Event, blocker_subject: str) -> bool:
-    return event.subject.strip().casefold() == blocker_subject.strip().casefold()
+def blocker_title(blocker_subject: str, blocker_tag: str) -> str:
+    """Subject actually sent: the configured subject plus the shared tag."""
+    subject, tag = blocker_subject.strip(), blocker_tag.strip()
+    if tag.casefold() in subject.casefold():
+        return subject
+    return f"{subject} {tag}"
+
+
+def _is_blocker_subject(event: Event, blocker_subject: str, blocker_tag: str | None) -> bool:
+    subject = event.subject.strip().casefold()
+    if blocker_tag and blocker_tag.strip().casefold() in subject:
+        return True  # any calendar's blocker, whatever its subject
+    return subject == blocker_subject.strip().casefold()  # legacy: sent before tagging
 
 
 def _counts_as_busy(event: Event, include_tentative: bool, include_all_day: bool) -> bool:
@@ -41,6 +52,7 @@ def classify(
     events: Iterable[Event],
     blocker_subject: str,
     *,
+    blocker_tag: str | None = None,
     include_tentative: bool = False,
     include_all_day: bool = False,
     merge_adjacent: bool = True,
@@ -49,7 +61,7 @@ def classify(
     own: list[Blocker] = []
     incoming = other = 0
     for ev in events:
-        if _is_blocker_subject(ev, blocker_subject):
+        if _is_blocker_subject(ev, blocker_subject, blocker_tag):
             if ev.is_organizer:
                 if not ev.is_cancelled:
                     own.append(Blocker(id=ev.item_id, slot=Slot(ev.start, ev.end)))

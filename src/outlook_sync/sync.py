@@ -10,7 +10,7 @@ from outlook_sync.backends.base import CalendarBackend, SessionExpired
 from outlook_sync.config import Config
 from outlook_sync.model import Blocker
 from outlook_sync.reconcile import Plan, reconcile
-from outlook_sync.sanitize import classify
+from outlook_sync.sanitize import blocker_title, classify
 
 log = logging.getLogger("outlook_sync")
 
@@ -38,6 +38,7 @@ def run_once(
     c = classify(
         events,
         cfg.blocker_subject,
+        blocker_tag=cfg.blocker_tag,
         include_tentative=cfg.include_tentative,
         include_all_day=cfg.include_all_day,
         merge_adjacent=cfg.merge_adjacent,
@@ -77,7 +78,8 @@ def cleanup(
     chunk_start = now
     while chunk_start < end:  # 30-day chunks keep each read under OWA's item limit
         chunk_end = min(chunk_start + timedelta(days=30), end)
-        for b in classify(backend.list_events(chunk_start, chunk_end), cfg.blocker_subject).own_blockers:
+        for b in classify(backend.list_events(chunk_start, chunk_end), cfg.blocker_subject,
+                          blocker_tag=cfg.blocker_tag).own_blockers:
             found[b.id] = b  # a blocker spanning a chunk edge is listed twice
         chunk_start = chunk_end
     own = list(found.values())
@@ -106,9 +108,10 @@ def _cancel_all(backend: CalendarBackend, blockers, res: Result) -> None:
 
 
 def _send_all(backend: CalendarBackend, cfg: Config, slots, res: Result) -> None:
+    subject = blocker_title(cfg.blocker_subject, cfg.blocker_tag)
     for s in slots:
         try:
-            backend.send_blocker(s, cfg.to, cfg.blocker_subject)
+            backend.send_blocker(s, cfg.to, subject)
             log.info("  sent blocker %s", s)
         except SessionExpired:
             raise
